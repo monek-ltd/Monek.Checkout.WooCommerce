@@ -132,7 +132,10 @@ class ExpressCheckoutHandler
     {
         $expectedMinor = $this->verifier->readMinorAmount($claims);
         if ($expectedMinor === null) {
-            return;
+            $this->logger->error('Express checkout missing verified amount; refusing to complete order', [
+                'reference' => $paymentReference,
+            ]);
+            throw new \Exception(esc_html__('Payment amount could not be verified. Please try again.', 'monek-checkout'));
         }
 
         $currencyCode = $order->get_currency();
@@ -149,7 +152,10 @@ class ExpressCheckoutHandler
 
         $expectedCurrency = $this->verifier->readCurrencyCode($claims);
         if ($expectedCurrency === '') {
-            return;
+            $this->logger->error('Express checkout missing verified currency; refusing to complete order', [
+                'reference' => $paymentReference,
+            ]);
+            throw new \Exception(esc_html__('Payment currency could not be verified. Please try again.', 'monek-checkout'));
         }
 
         $orderCurrency = $this->currencyFormatter->getNumericCurrencyCode($currencyCode);

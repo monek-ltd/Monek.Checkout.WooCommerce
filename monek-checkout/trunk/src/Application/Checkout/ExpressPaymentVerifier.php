@@ -93,6 +93,14 @@ class ExpressPaymentVerifier
             return $this->failure('session_mismatch', $claims);
         }
 
+        if ($this->readMinorAmount($claims) === null) {
+            return $this->failure('missing_amount', $claims);
+        }
+
+        if ($this->readCurrencyCode($claims) === '') {
+            return $this->failure('missing_currency', $claims);
+        }
+
         return [
             'verified' => true,
             'reason' => 'verified',
