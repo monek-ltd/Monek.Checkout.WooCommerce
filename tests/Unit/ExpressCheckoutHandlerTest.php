@@ -6,9 +6,11 @@ use Automattic\WooCommerce\Blocks\Payments\PaymentResult;
 use Monek\Checkout\Application\Checkout\CurrencyFormatter;
 use Monek\Checkout\Application\Checkout\ExpressCheckoutHandler;
 use Monek\Checkout\Application\Checkout\ExpressPaymentVerifier;
+use Monek\Checkout\Application\Checkout\ExpressSingleUseGuard;
 use Monek\Checkout\Application\Checkout\ExpressVerificationStore;
 use Monek\Checkout\Domain\Checkout\CheckoutRequest;
 use Monek\Checkout\Infrastructure\Logging\Logger;
+use Monek\Checkout\Tests\InMemoryLockStore;
 use Monek\Checkout\Tests\TokenMint;
 use PHPUnit\Framework\TestCase;
 use WC_Order;
@@ -31,7 +33,8 @@ final class ExpressCheckoutHandlerTest extends TestCase
             new Logger(),
             $this->store,
             new ExpressPaymentVerifier(),
-            new CurrencyFormatter()
+            new CurrencyFormatter(),
+            new ExpressSingleUseGuard(new InMemoryLockStore())
         );
     }
 
@@ -137,7 +140,7 @@ final class ExpressCheckoutHandlerTest extends TestCase
         $this->assertOrderUntouched($order);
     }
 
-    public function testRefusedVerificationCannotBeReplayed(): void
+    public function testRefusedVerificationIsNotKept(): void
     {
         $this->store->remember('ref1', TokenMint::claims([], ['minorAmount']));
 

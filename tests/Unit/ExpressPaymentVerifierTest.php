@@ -89,10 +89,10 @@ final class ExpressPaymentVerifierTest extends TestCase
     public function testTamperedPayloadIsRejected(): void
     {
         [$header, , $signature] = explode('.', TokenMint::mint(TokenMint::claims()));
-        $forgedPayload = TokenMint::b64(json_encode(TokenMint::claims(['minorAmount' => 1])));
+        $alteredPayload = TokenMint::b64(json_encode(TokenMint::claims(['minorAmount' => 1])));
 
         $result = (new ExpressPaymentVerifier())->verify(
-            $header . '.' . $forgedPayload . '.' . $signature,
+            $header . '.' . $alteredPayload . '.' . $signature,
             TokenMint::SECRET,
             self::EXPECTATIONS
         );

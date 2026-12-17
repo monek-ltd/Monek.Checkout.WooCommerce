@@ -6,10 +6,12 @@ use Automattic\WooCommerce\Blocks\Payments\PaymentResult;
 use Monek\Checkout\Application\Checkout\CurrencyFormatter;
 use Monek\Checkout\Application\Checkout\ExpressCheckoutHandler;
 use Monek\Checkout\Application\Checkout\ExpressPaymentVerifier;
+use Monek\Checkout\Application\Checkout\ExpressSingleUseGuard;
 use Monek\Checkout\Application\Checkout\ExpressVerificationStore;
 use Monek\Checkout\Domain\Checkout\CheckoutRequest;
 use Monek\Checkout\Infrastructure\Logging\Logger;
 use Monek\Checkout\Infrastructure\WordPress\RouteRegistrar\ExpressVerificationRouteRegistrar;
+use Monek\Checkout\Tests\InMemoryLockStore;
 use Monek\Checkout\Tests\TokenMint;
 use PHPUnit\Framework\TestCase;
 use WC_Order;
@@ -26,9 +28,12 @@ final class ExpressCheckoutFlowTest extends TestCase
     private const SESSION = 'sess-flow-1';
     private const REFERENCE = 'MNK-wc-1-00000000-0000-0000-0000-000000000000';
 
+    private ExpressSingleUseGuard $guard;
+
     protected function setUp(): void
     {
         WpStubState::reset();
+        $this->guard = new ExpressSingleUseGuard(new InMemoryLockStore());
         WpStubState::$options['woocommerce_monek-checkout_settings'] = [
             'secret_key' => TokenMint::SECRET,
         ];
@@ -47,7 +52,7 @@ final class ExpressCheckoutFlowTest extends TestCase
 
     private function authorise(array $claims): WP_REST_Response
     {
-        return (new ExpressVerificationRouteRegistrar())->handleAuthorise(new WP_REST_Request([
+        return (new ExpressVerificationRouteRegistrar(null, null, $this->guard))->handleAuthorise(new WP_REST_Request([
             'verification' => TokenMint::mint($claims),
             'sessionId' => self::SESSION,
             'paymentReference' => self::REFERENCE,
@@ -60,7 +65,8 @@ final class ExpressCheckoutFlowTest extends TestCase
             new Logger(),
             new ExpressVerificationStore(),
             new ExpressPaymentVerifier(),
-            new CurrencyFormatter()
+            new CurrencyFormatter(),
+            $this->guard
         );
         $result = new PaymentResult();
         $handler->handle(

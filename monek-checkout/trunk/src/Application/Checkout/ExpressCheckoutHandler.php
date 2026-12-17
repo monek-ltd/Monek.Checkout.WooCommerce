@@ -14,17 +14,20 @@ class ExpressCheckoutHandler
     private ExpressVerificationStore $verificationStore;
     private ExpressPaymentVerifier $verifier;
     private CurrencyFormatter $currencyFormatter;
+    private ExpressSingleUseGuard $singleUseGuard;
 
     public function __construct(
         Logger $logger,
         ExpressVerificationStore $verificationStore,
         ExpressPaymentVerifier $verifier,
-        CurrencyFormatter $currencyFormatter
+        CurrencyFormatter $currencyFormatter,
+        ?ExpressSingleUseGuard $singleUseGuard = null
     ) {
         $this->logger = $logger;
         $this->verificationStore = $verificationStore;
         $this->verifier = $verifier;
         $this->currencyFormatter = $currencyFormatter;
+        $this->singleUseGuard = $singleUseGuard ?? new ExpressSingleUseGuard();
     }
 
     public function handle(CheckoutRequest $request, WC_Order $order, PaymentResult $result): void
@@ -84,6 +87,8 @@ class ExpressCheckoutHandler
             ]);
         }
 
+        $this->assertReferenceUnused($paymentReference, $order);
+
         $order->set_payment_method(MonekCheckoutGateway::EXPRESS_ID);
         // This needs to be set dynamically when Google Pay is supported
         $order->set_payment_method_title('Apple Pay'); 
@@ -101,6 +106,22 @@ class ExpressCheckoutHandler
         ]);
 
         return $redirectUrl;
+    }
+
+    /**
+     * A payment reference completes one order only.
+     */
+    private function assertReferenceUnused(string $paymentReference, WC_Order $order): void
+    {
+        if ($this->singleUseGuard->claimReference($paymentReference, (int) $order->get_id())) {
+            return;
+        }
+
+        $this->logger->error('Express checkout payment reference already used', [
+            'reference' => $paymentReference,
+            'order_id' => $order->get_id(),
+        ]);
+        throw new \Exception(esc_html__('This payment has already been used for an order.', 'monek-checkout'));
     }
 
     private function assertVerified(string $paymentReference, WC_Order $order): void

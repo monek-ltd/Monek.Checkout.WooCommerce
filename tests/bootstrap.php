@@ -25,6 +25,8 @@ namespace {
         public static array $filters = [];
         /** @var array<int,array{level:string,message:string,context:array}> */
         public static array $logs = [];
+        /** @var array<int,string> Saved orders: order id => payment reference meta. */
+        public static array $orderReferences = [];
 
         public static function reset(): void
         {
@@ -32,6 +34,7 @@ namespace {
             self::$transients = [];
             self::$filters = [];
             self::$logs = [];
+            self::$orderReferences = [];
         }
     }
 
@@ -89,6 +92,24 @@ namespace {
         return new WC_Logger();
     }
 
+    function wc_get_order_statuses()
+    {
+        return ['wc-pending' => 'Pending', 'wc-processing' => 'Processing', 'wc-completed' => 'Completed'];
+    }
+
+    /** Supports only the meta lookup the plugin performs. */
+    function wc_get_orders($args)
+    {
+        $ids = [];
+        foreach (WpStubState::$orderReferences as $id => $reference) {
+            if ($reference === ($args['meta_value'] ?? null) && ! in_array($id, $args['exclude'] ?? [], true)) {
+                $ids[] = $id;
+            }
+        }
+
+        return array_slice($ids, 0, $args['limit'] ?? count($ids));
+    }
+
     class WC_Order
     {
         public string $total;
@@ -100,16 +121,18 @@ namespace {
         /** @var string[] */
         public array $notes = [];
         public string $paymentMethod = '';
+        public int $id;
 
-        public function __construct(string $total = '49.99', string $currency = 'GBP')
+        public function __construct(string $total = '49.99', string $currency = 'GBP', int $id = 1001)
         {
             $this->total = $total;
             $this->currency = $currency;
+            $this->id = $id;
         }
 
         public function get_id()
         {
-            return 1001;
+            return $this->id;
         }
 
         public function get_total()
@@ -149,6 +172,9 @@ namespace {
         public function save()
         {
             $this->saved = true;
+            if (isset($this->meta['_monek_payment_reference'])) {
+                WpStubState::$orderReferences[$this->id] = (string) $this->meta['_monek_payment_reference'];
+            }
         }
 
         public function get_checkout_order_received_url()
@@ -223,6 +249,37 @@ namespace Monek\Checkout\Infrastructure\WordPress\Gateway {
 }
 
 namespace Monek\Checkout\Tests {
+    use Monek\Checkout\Application\Checkout\ExpressLockStore;
+
+    /** Lock store with first-writer-wins semantics and a clock the test controls. */
+    final class InMemoryLockStore implements ExpressLockStore
+    {
+        /** @var array<string,array{owner:string,expires:int,ttl:int}> */
+        public array $locks = [];
+        public int $now = 1000;
+        public bool $available = true;
+
+        public function acquire(string $key, string $owner, int $ttlSeconds): bool
+        {
+            if (! $this->available || $this->owner($key) !== null) {
+                return false;
+            }
+
+            $this->locks[$key] = ['owner' => $owner, 'expires' => $this->now + $ttlSeconds, 'ttl' => $ttlSeconds];
+
+            return true;
+        }
+
+        public function owner(string $key): ?string
+        {
+            if (! isset($this->locks[$key]) || $this->locks[$key]['expires'] < $this->now) {
+                return null;
+            }
+
+            return $this->locks[$key]['owner'];
+        }
+    }
+
     /** Mints compact HS256 JWTs the same way the Monek backend does. */
     final class TokenMint
     {

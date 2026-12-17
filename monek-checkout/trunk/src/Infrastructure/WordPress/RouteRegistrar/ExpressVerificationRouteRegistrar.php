@@ -3,6 +3,7 @@
 namespace Monek\Checkout\Infrastructure\WordPress\RouteRegistrar;
 
 use Monek\Checkout\Application\Checkout\ExpressPaymentVerifier;
+use Monek\Checkout\Application\Checkout\ExpressSingleUseGuard;
 use Monek\Checkout\Application\Checkout\ExpressVerificationStore;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -17,18 +18,24 @@ use WP_REST_Server;
  * the express checkout handler before the order is completed, so completing an
  * express order requires a genuine, signature-verified authorisation rather than
  * a browser-reported "success".
+ *
+ * Each token is accepted once, and not at all once its payment reference
+ * belongs to an order.
  */
 class ExpressVerificationRouteRegistrar
 {
     private ExpressPaymentVerifier $verifier;
     private ExpressVerificationStore $store;
+    private ExpressSingleUseGuard $singleUseGuard;
 
     public function __construct(
         ?ExpressPaymentVerifier $verifier = null,
-        ?ExpressVerificationStore $store = null
+        ?ExpressVerificationStore $store = null,
+        ?ExpressSingleUseGuard $singleUseGuard = null
     ) {
         $this->verifier = $verifier ?? new ExpressPaymentVerifier();
         $this->store = $store ?? new ExpressVerificationStore();
+        $this->singleUseGuard = $singleUseGuard ?? new ExpressSingleUseGuard();
     }
 
     public function register(): void
@@ -83,11 +90,34 @@ class ExpressVerificationRouteRegistrar
             ], 401);
         }
 
+        $tokenId = $this->verifier->readTokenId($result['claims']);
+        if ($tokenId === '') {
+            return $this->reject('missing_token_id', $paymentReference, 401);
+        }
+
+        if ($this->singleUseGuard->isReferenceUsed($paymentReference)) {
+            return $this->reject('reference_used', $paymentReference, 409);
+        }
+
+        if (! $this->singleUseGuard->claimToken($tokenId, $this->verifier->readExpiry($result['claims']))) {
+            return $this->reject('token_used', $paymentReference, 409);
+        }
+
         $this->store->remember($paymentReference, $result['claims']);
 
         $this->log('express verify: accepted', ['reference' => $paymentReference]);
 
         return new WP_REST_Response(['verified' => true], 200);
+    }
+
+    private function reject(string $reason, string $paymentReference, int $status): WP_REST_Response
+    {
+        $this->log('express verify: rejected', [
+            'reason' => $reason,
+            'reference' => $paymentReference,
+        ], 'warning');
+
+        return new WP_REST_Response(['verified' => false, 'error' => $reason], $status);
     }
 
     private function getSecretKey(): string

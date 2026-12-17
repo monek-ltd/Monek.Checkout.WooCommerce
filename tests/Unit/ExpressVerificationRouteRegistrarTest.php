@@ -2,8 +2,10 @@
 
 namespace Monek\Checkout\Tests\Unit;
 
+use Monek\Checkout\Application\Checkout\ExpressSingleUseGuard;
 use Monek\Checkout\Application\Checkout\ExpressVerificationStore;
 use Monek\Checkout\Infrastructure\WordPress\RouteRegistrar\ExpressVerificationRouteRegistrar;
+use Monek\Checkout\Tests\InMemoryLockStore;
 use Monek\Checkout\Tests\TokenMint;
 use PHPUnit\Framework\TestCase;
 use WP_REST_Request;
@@ -33,7 +35,7 @@ final class ExpressVerificationRouteRegistrarTest extends TestCase
             'sessionId' => 'sess1',
         ];
 
-        return (new ExpressVerificationRouteRegistrar())->handleAuthorise(new WP_REST_Request($body));
+        return (new ExpressVerificationRouteRegistrar(null, null, new ExpressSingleUseGuard(new InMemoryLockStore())))->handleAuthorise(new WP_REST_Request($body));
     }
 
     private function assertNothingStored(): void
