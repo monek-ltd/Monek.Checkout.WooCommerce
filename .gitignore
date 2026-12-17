@@ -399,3 +399,6 @@ FodyWeavers.xsd
 
 # Developemnt
 /dev
+# PHP test harness (composer / phpunit)
+/vendor/
+.phpunit.result.cache

@@ -20,7 +20,7 @@ namespace Monek\Checkout\Application\Checkout;
  *   - currencyCode      | currency        (ISO 4217 numeric, e.g. "826")
  *   - transactionId     | txn             (optional)
  *   - exp (unix seconds)                  (required)
- *   - jti | nonce                         (optional, one-time use marker)
+ *   - jti | nonce                         (token id; the verification route accepts each one once)
  */
 class ExpressPaymentVerifier
 {
@@ -93,6 +93,14 @@ class ExpressPaymentVerifier
             return $this->failure('session_mismatch', $claims);
         }
 
+        if ($this->readMinorAmount($claims) === null) {
+            return $this->failure('missing_amount', $claims);
+        }
+
+        if ($this->readCurrencyCode($claims) === '') {
+            return $this->failure('missing_currency', $claims);
+        }
+
         return [
             'verified' => true,
             'reason' => 'verified',
@@ -118,6 +126,16 @@ class ExpressPaymentVerifier
     public function readTokenTransactionId(array $claims): string
     {
         return $this->readClaim($claims, ['tokenTransactionId']);
+    }
+
+    public function readTokenId(array $claims): string
+    {
+        return $this->readClaim($claims, ['jti', 'nonce']);
+    }
+
+    public function readExpiry(array $claims): int
+    {
+        return isset($claims['exp']) && is_numeric($claims['exp']) ? (int) $claims['exp'] : 0;
     }
 
     public function readMinorAmount(array $claims): ?int
