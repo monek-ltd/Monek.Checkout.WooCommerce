@@ -1,0 +1,15 @@
+{
+    "name": "monek/checkout-woocommerce-dev",
+    "description": "Development tooling for the Monek Checkout WooCommerce plugin. Not shipped with the plugin.",
+    "type": "project",
+    "license": "GPL-3.0-or-later",
+    "require-dev": {
+        "phpunit/phpunit": "^11.5"
+    },
+    "scripts": {
+        "test": "phpunit"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

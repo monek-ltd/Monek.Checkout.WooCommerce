@@ -1,5 +1,12 @@
 *** Monek Checkout Changelog ***
 
+Unreleased
+* Fixed - A late or redelivered payment success webhook no longer moves a completed order, or one already confirmed, back to Payment Confirmed.
+* Fixed - Payment success webhooks whose amount or currency does not match the order put the order on hold for review instead of confirming it.
+* Fixed - Refund webhooks without a transaction reference, or in a different currency from the order, are recorded as a note and do not change the order status.
+* Fixed - Refunds made in the Monek Portal now reconcile for orders whose checkout response timed out.
+* Fixed - Webhook redeliveries are recognised even when other events arrive in between.
+
 2026-11-10 version 4.4.1
 * Added - Notice to the shopper when the order for ApplePay fails after the payment was authorised.
 * Added - Log the WooCommerce checkout response for orders submitted via express.
